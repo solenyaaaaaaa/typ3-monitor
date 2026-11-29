@@ -81,10 +81,13 @@
       "disposable",
       "vape",
       "pen",
-      "510"
+      "510",
+      "pre-roll",
+      "preroll",
+      "flowroll"
     ],
     "new_listing_recheck_hours": 48,
-    "new_listing_note": "2026-11-29: alert on every new or re-published product the shop tags or titles Type 2 (flower, small batch, sugar leaf, hash, prerolls), in addition to the smalls watch above. Clones and seeds are excluded pending his decision; carts, disposables and pens because he does not use them. Remove a word from new_listing_exclude to include that kind."
+    "new_listing_note": "2026-11-29: alert on every new or re-published product the shop tags or titles Type 2 (flower, small batch, sugar leaf, hash), in addition to the smalls watch above. Prerolls excluded at his instruction (the shop tags every one 'Pre-Rolls'; preroll/flowroll catch an untagged one). Clones and seeds are excluded pending his decision; carts, disposables and pens because he does not use them. Remove a word from new_listing_exclude to include that kind."
   },
   "fiveleafwellness": {
     "enabled": true,

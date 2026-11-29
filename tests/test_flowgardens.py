@@ -25,7 +25,7 @@ CFG = {
     "allowed_types": [2],
     "new_listing_types": [2],
     "new_listing_exclude": ["clone", "seed", "cart", "cartridge", "disposable",
-                            "vape", "pen", "510"],
+                            "vape", "pen", "510", "pre-roll", "preroll", "flowroll"],
     "new_listing_recheck_hours": 48,
 }
 NOW = datetime(2026, 11, 29, 17, 0, tzinfo=timezone.utc)
@@ -90,6 +90,12 @@ class TypesAndExclusions(unittest.TestCase):
         self.assertEqual(ex(product("b", "Type 2 Seeds (THCa & CBD)", ["Seeds", "Type 2"])), "seeds")
         self.assertEqual(ex(product("c", "BHO Type 2 - THCa:CBD Live Resin Disposable Pen")), "disposable")
         self.assertEqual(ex(product("d", "BHO Type 2 - Live Resin Cartridge", ["Carts"])), "cartridge")
+        self.assertEqual(ex(product("g", "Artisan Pre-Rolls (5-Pack)")), "pre-rolls")
+        # The shop's tag alone is enough, whatever the title says.
+        self.assertEqual(ex(product("k", "Pre-Packed Chillum", ["Pre-Rolls", "Type 2"])), "pre-rolls")
+        self.assertEqual(ex(product("h", "Super Lemon MAC Pre-Roll")), "pre-roll")
+        self.assertEqual(ex(product("i", "Preroll of The Month")), "preroll")
+        self.assertEqual(ex(product("j", "FlowRoll 2g", ["Type 2"])), "flowroll")
         self.assertIsNone(ex(product("e", "Slightly Seeded Flower", ["Type 1"])))
         self.assertIsNone(ex(product("f", "Frosted Pines: Small Batch", ["Type 2"])))
 

@@ -316,10 +316,10 @@ The user asked to hear about every new Type 2 on the site, in addition to the sm
 - **A listing is a `published_at`.** products.json runs newest-published first, and the shop re-publishes old products when it brings them back (Runtz: created 2025-07-30, published 2026-11-28). A later `published_at` on a product already on record alerts again as "Relisted".
 - **Re-checked every run** for `new_listing_recheck_hours` (48) after publishing, so a Type 2 tag added after listing still alerts once. A product published earlier, or before the watch began, is recorded silently: retagging an old product is not a new Type 2.
 - **Listed sold out:** the alert says so, and one `IN_STOCK` follow-up fires the first time any size is buyable.
-- **Excluded** (`new_listing_exclude`, matched on title, product type and tags): clones and seeds, held back pending the user's decision (6 of the 20 Type 2 listings in the year to 2026-11-29 were clones); carts, disposables, pens, vapes and 510, because he does not use them.
+- **Excluded** (`new_listing_exclude`, matched on title, product type and tags): clones and seeds, held back pending the user's decision (6 of the 20 Type 2 listings in the year to 2026-11-29 were clones); carts, disposables, pens, vapes and 510, because he does not use them; prerolls, at his instruction ("It shouldn't cover prerolls", 2026-11-29). The shop tags every preroll "Pre-Rolls" (FlowRolls, chillums and pre-roll packs included); `preroll` and `flowroll` catch one listed without the tag.
 - A brand-new Type 2 Smallz product fires only the smalls `NEW_PRODUCT`, not both.
 - **Every page is fetched now** (393 products = 2 pages on 2026-11-29). Before this only page 1 was read, so smalls products would have fallen out of view as newer listings pushed them to page 2. A page-2 failure is logged and page 1 is used; a page-1 failure or an empty feed raises.
-- Validated 2026-11-29 against the live catalog and the saved state: the deploy run seeds 23 Type 2 listings with 0 alerts. Over the prior year the rule would have fired 14 times (small-batch flower, flower, sugar leaf, dry sift, FlowRolls). Tests: `tests/test_flowgardens.py`.
+- Validated 2026-11-29 against the live catalog and the saved state: the deploy run seeds 23 Type 2 listings with 0 alerts. Over the prior year the rule would have fired 11 times (small-batch flower, flower, sugar leaf, dry sift) once prerolls were excluded. Tests: `tests/test_flowgardens.py`.
 
 ## GitHub notification emails turned off (2026-11-29)
 
