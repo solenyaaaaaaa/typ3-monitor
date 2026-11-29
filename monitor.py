@@ -1083,15 +1083,21 @@ class FlowGardensSmallsSite:
     work: the thing being waited for is a product that does not exist yet.
     Scan the catalog instead, and alert both when a smalls product of a
     watched type is listed and when a new strain is added to one.
+
+    New listings of a watched type (added 2026-11-29): any product the shop
+    tags or titles "Type 2" that is newly published (or re-published) alerts
+    once, smalls or not. See `_diff_new_listings`.
     """
     name = "flowgardens_smalls"
-    label = "Flow Gardens — Smalls"
+    label = "Flow Gardens"
 
     # \b prevents Type 2 matching "Type 20" if the merchant ever uses two digits.
     TYPE_RE = re.compile(r"\btype\s*[-_ ]?(\d+)\b", re.IGNORECASE)
     # "smalls"/"smallz" only. Must NOT match the separate "Small Batch" line or
     # "Assorted Small Buds", which are different products entirely.
     SMALLS_RE = re.compile(r"small[sz]\b", re.IGNORECASE)
+    # products.json is paged. 393 products on 2026-11-29 = 2 pages at 250.
+    MAX_PAGES = 8
 
     def __init__(self, cfg):
         self.cfg = cfg
@@ -1100,6 +1106,63 @@ class FlowGardensSmallsSite:
         self.products_json_url = cfg.get(
             "products_json_url", "https://flowgardens.com/products.json?limit=250")
         self.shop_url = cfg.get("shop_url", "https://flowgardens.com/collections/all")
+        nt = cfg.get("new_listing_types")
+        self.new_listing_types = set(int(x) for x in nt) if nt else set()
+        words = [w.strip() for w in cfg.get("new_listing_exclude", []) if w.strip()]
+        self.exclude_re = (re.compile(r"\b(?:%s)s?\b" % "|".join(map(re.escape, words)),
+                                      re.IGNORECASE) if words else None)
+        self.recheck_hours = float(cfg.get("new_listing_recheck_hours", 48))
+
+    @classmethod
+    def _types_of(cls, product):
+        """Every Type N the shop attaches to a product: its tags ("Type 2"),
+        its title, and its variant titles. Never the description, which
+        compares types ("Emerald Cup Winners Pack" names Types 1, 2 and 3)."""
+        tags = product.get("tags") or []
+        if isinstance(tags, str):
+            tags = tags.split(",")
+        texts = [product.get("title") or ""] + list(tags)
+        texts += [v.get("title") or "" for v in product.get("variants") or []]
+        return sorted({int(m.group(1)) for t in texts for m in cls.TYPE_RE.finditer(t)})
+
+    def _excluded(self, product):
+        """The exclude word found in the title, product type or tags, if any."""
+        if not self.exclude_re:
+            return None
+        tags = product.get("tags") or []
+        if isinstance(tags, str):
+            tags = tags.split(",")
+        text = " ".join([product.get("title") or "", product.get("product_type") or ""]
+                        + list(tags))
+        m = self.exclude_re.search(text)
+        return m.group(0).lower() if m else None
+
+    def _fetch_products(self, session, ua, timeout):
+        m = re.search(r"[?&]limit=(\d+)", self.products_json_url)
+        page_size = int(m.group(1)) if m else 30
+        sep = "&" if "?" in self.products_json_url else "?"
+        products = []
+        for page in range(1, self.MAX_PAGES + 1):
+            url = "%s%spage=%d" % (self.products_json_url, sep, page)
+            try:
+                batch = http_get(session, url, ua, timeout,
+                                 expect_json=True).json().get("products", []) or []
+            except Exception as exc:
+                if page == 1:
+                    raise
+                # The feed runs newest-published first, so page 1 alone holds
+                # every recent listing. Carry on with what was read.
+                logging.warning("[%s] page %d failed (%s); using pages 1-%d",
+                                self.name, page, exc, page - 1)
+                break
+            products.extend(batch)
+            if len(batch) < page_size:
+                break
+            time.sleep(1)
+        if not products:
+            # An empty catalog is a broken feed, not an empty shop.
+            raise RuntimeError("products.json returned no products")
+        return products
 
     @classmethod
     def _product_type(cls, *texts):
@@ -1114,12 +1177,23 @@ class FlowGardensSmallsSite:
         return bool(cls.SMALLS_RE.search(handle or "") or cls.SMALLS_RE.search(title or ""))
 
     def fetch(self, session, ua, timeout):
-        resp = http_get(session, self.products_json_url, ua, timeout, expect_json=True)
         out = {}
-        for p in resp.json().get("products", []) or []:
+        catalog = {}
+        for p in self._fetch_products(session, ua, timeout):
             handle = p.get("handle")
             title = p.get("title", "") or ""
-            if not handle or not self._is_smalls(handle, title):
+            if not handle:
+                continue
+            catalog[handle] = {
+                "title": title,
+                "types": self._types_of(p),
+                "published_at": p.get("published_at"),
+                # Any size buyable. Used once only, for the "listed sold out,
+                # now in stock" follow-up, never to diff restocks.
+                "available": any(v.get("available") for v in p.get("variants") or []),
+                "excluded": self._excluded(p),
+            }
+            if not self._is_smalls(handle, title):
                 continue
             strains = set()
             for v in p.get("variants", []) or []:
@@ -1135,7 +1209,7 @@ class FlowGardensSmallsSite:
                 "type": self._product_type(title, handle),
                 "strains": sorted(strains),
             }
-        return {"products": out}
+        return {"products": out, "catalog": catalog}
 
     def _watched(self, product):
         return (self.allowed_types is None
@@ -1151,6 +1225,7 @@ class FlowGardensSmallsSite:
         prev = prev or {}
         curr = current.get("products", {})
         alerts = []
+        smalls_listed = set()
 
         if not migrating:
             for handle, p in sorted(curr.items()):
@@ -1169,6 +1244,7 @@ class FlowGardensSmallsSite:
                         "details": "Type %s smalls product listed (%d strain(s))"
                                    % (p.get("type"), len(p["strains"])),
                     })
+                    smalls_listed.add(handle)
                     continue
                 new_strains = [s for s in p["strains"]
                                if s not in set(was.get("strains", []))]
@@ -1187,7 +1263,87 @@ class FlowGardensSmallsSite:
             keep = merged.get(handle, {})
             strains = sorted(set(keep.get("strains", [])) | set(p["strains"]))
             merged[handle] = {"title": p["title"], "type": p["type"], "strains": strains}
-        return {"products": merged, "last_seen": now_iso}, alerts
+        new_state = {"products": merged, "last_seen": now_iso}
+
+        if self.new_listing_types:
+            listings, since, listing_alerts = self._diff_new_listings(
+                prev_state, current.get("catalog", {}), skip=smalls_listed)
+            new_state["new_listings"] = listings
+            new_state["new_listings_since"] = since
+            alerts.extend(listing_alerts)
+        return new_state, alerts
+
+    def _diff_new_listings(self, prev_state, catalog, skip=(), now=None):
+        """Alert once per new listing of a watched type, smalls or not.
+
+        A listing is a product's `published_at`. The feed runs newest
+        published first and the shop re-publishes old products when it brings
+        them back (Runtz: created 2025-07-30, published 2026-11-28), so a later
+        `published_at` on a product already on record is a relisting and
+        alerts again.
+
+        Re-checked every run, not only at first sighting: a product published
+        within `recheck_hours` that gains its "Type 2" tag later still alerts.
+        A product published before that, or before this watch began, is
+        recorded silently, so retagging an old product never reads as new.
+
+        Listed sold out: one follow-up alert the first time it is buyable.
+        """
+        now = now or datetime.now(timezone.utc)
+        now_iso = now.isoformat()
+        since_iso = prev_state.get("new_listings_since")
+        records = {h: dict(r) for h, r in (prev_state.get("new_listings") or {}).items()}
+        seeding = since_iso is None
+        since = now if seeding else datetime.fromisoformat(since_iso)
+        window = timedelta(hours=self.recheck_hours)
+        alerts = []
+
+        for handle, p in sorted(catalog.items()):
+            watched = sorted(set(p.get("types") or []) & self.new_listing_types)
+            if not watched or p.get("excluded"):
+                continue
+            published = p.get("published_at")
+            rec = records.get(handle)
+            url = "https://flowgardens.com/products/" + handle
+            if rec is not None and rec.get("published_at") == published:
+                if (rec.get("listed_sold_out") and not rec.get("stock_alerted_at")
+                        and p.get("available")):
+                    rec["stock_alerted_at"] = now_iso
+                    alerts.append({
+                        "site": self.name, "label": self.label,
+                        "kind": "IN_STOCK", "title": p["title"], "url": url,
+                        "details": "Type %s listing that went up sold out is now in stock"
+                                   % "/".join(map(str, watched)),
+                    })
+                continue
+            try:
+                pub = datetime.fromisoformat(published) if published else None
+            except ValueError:
+                pub = None
+            fresh = (not seeding and pub is not None
+                     and pub >= since and now - pub <= window)
+            if not fresh:
+                records[handle] = {"published_at": published, "seeded": True}
+                continue
+            available = bool(p.get("available"))
+            records[handle] = {"published_at": published, "alerted_at": now_iso,
+                               "listed_sold_out": not available}
+            if handle in skip:
+                continue  # the smalls NEW_PRODUCT alert already covers it
+            all_types = p.get("types") or []
+            details = "%s Type %s product%s; %s" % (
+                "Relisted" if rec is not None else "New",
+                "/".join(map(str, watched)),
+                " (tagged Type %s)" % ", ".join(map(str, all_types))
+                if len(all_types) > 1 else "",
+                "in stock" if available
+                else "listed sold out (one more alert when it comes in stock)")
+            alerts.append({
+                "site": self.name, "label": self.label,
+                "kind": "NEW_LISTING", "title": p["title"], "url": url,
+                "details": details,
+            })
+        return records, since.isoformat(), alerts
 
 
 class FiveLeafWellnessSite:
@@ -2508,6 +2664,10 @@ def _row(a):
         # VERITAS: rosin/hash buyable in 5 g or less; an exotic ounce.
         "ROSIN_5G": "#d35400",
         "EXOTIC_OZ": "#16a085",
+        # Flow Gardens: a new Type 2 listing, and its first stock if it
+        # went up sold out.
+        "NEW_LISTING": "#c0392b",
+        "IN_STOCK": "#27ae60",
     }.get(a["kind"], "#333")
     return (
         '<tr>'
