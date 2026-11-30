@@ -2293,6 +2293,7 @@ class VeritasSite:
                 "section": "",
                 "cats": (cats.group(1).lower().split() if cats else []),
             })
+        cards.extend(self._parse_widget_cards(doc))
 
         notes = []
         for m in self.TEXT_WIDGET_RE.finditer(doc):
@@ -2302,6 +2303,64 @@ class VeritasSite:
                     notes.append({"source": "note", "title": text[:400], "texts": [],
                                   "href": None, "section": "", "cats": []})
         return menu, cards, notes
+
+    WIDGET_START_RE = re.compile(r'data-widget_type="([^"]+)"')
+
+    def _parse_widget_cards(self, doc):
+        """Update cards in the layout the vendor switched to on 2026-11-22,
+        when the vb-card articles (83 that morning) were replaced by stock
+        Elementor widgets and the card count fell to 0 for eight days:
+
+          call-to-action  banner tiles at the top ("AAA Indoor Exotic - Z Pie
+                          ( Micro Batch ) | Zips", "$100. Zips - 3 available")
+          price-table     rosin boxes ("Purple Papaya - Tier 1 EXOTIC",
+                          "$30.00 Per Gram", "10g MOQ")
+          image + caption product photos ("Splash x Runtz - $60.00 per oz. |
+                          2 oz MOQ", "Madd Peach - Tier 1 [Back in stock]")
+
+        They become ordinary cards (texts = [note, price, badge, ...]) with
+        no section, like the old ones, so a photo's file name never lends its
+        words to the next item.
+        """
+        clean = self._clean
+
+        def grab(pattern, block):
+            m = re.search(pattern, block, re.DOTALL)
+            return clean(m.group(1)) if m else ""
+
+        starts = [(m.start(), m.group(1)) for m in self.WIDGET_START_RE.finditer(doc)]
+        cards = []
+        for n, (pos, kind) in enumerate(starts):
+            block = doc[pos:starts[n + 1][0] if n + 1 < len(starts) else len(doc)]
+            if kind == "call-to-action.default":
+                title = grab(r'elementor-cta__title[^>]*>(.*?)</h\d>', block)
+                texts = ["", grab(r'elementor-cta__description[^>]*>(.*?)</div>', block), ""]
+            elif kind == "price-table.default":
+                title = grab(r'elementor-price-table__heading[^>]*>(.*?)</h\d>', block)
+                price = " ".join(x for x in (
+                    grab(r'elementor-price-table__currency[^>]*>(.*?)</span>', block)
+                    + grab(r'elementor-price-table__integer-part[^>]*>(.*?)</span>', block),
+                    grab(r'elementor-price-table__fractional-part[^>]*>(.*?)</span>', block),
+                    grab(r'elementor-price-table__period[^>]*>(.*?)</span>', block)) if x)
+                price = re.sub(r"(\d) (\d)", r"\1.\2", price, count=1)
+                texts = ([grab(r'elementor-price-table__subheading[^>]*>(.*?)</span>', block),
+                          price,
+                          grab(r'elementor-price-table__ribbon-inner[^>]*>(.*?)</div>', block)]
+                         + [clean(f) for f in re.findall(
+                             r'elementor-price-table__feature-inner[^>]*>(.*?)</div>',
+                             block, re.DOTALL)])
+            elif kind == "image.default":
+                title = grab(r'<figcaption[^>]*>(.*?)</figcaption>', block)
+                texts = ["", "", ""]
+            else:
+                continue
+            if not title:
+                continue
+            href = re.search(r'href="([^"]*/product/[^"]+)"', block)
+            cards.append({"source": "card", "title": title, "texts": texts,
+                          "href": href.group(1) if href else None,
+                          "section": "", "cats": []})
+        return cards
 
     # ---- evaluation ----
 

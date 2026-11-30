@@ -168,6 +168,71 @@ class ParsingTests(unittest.TestCase):
             self.assertFalse(self.site._ounce_mentions(text), text)
 
 
+# The layout the vendor switched to on 2026-11-22 (cut from the live page,
+# 2026-11-30): stock Elementor call-to-action tiles, price tables and
+# captioned photos instead of vb-card articles.
+WIDGET_PAGE = """
+<div data-elementor-type="wp-page" data-elementor-id="9189">
+ <div class="elementor-widget elementor-widget-call-to-action" data-widget_type="call-to-action.default">
+  <div class="elementor-cta"><div class="elementor-cta__content">
+   <h2 class="elementor-cta__title elementor-cta__content-item">AAA Indoor Exotic - Z Pie ( Micro Batch )  | Zips</h2>
+   <div class="elementor-cta__description elementor-cta__content-item">
+						$100. Zips - 3 available 					</div>
+   <div class="elementor-cta__button-wrapper"><a class="elementor-cta__button elementor-button" href="https://veritasthca.com/product/aaa-indoor-exotic-micro-batch-z-pie/">Click Here</a></div>
+  </div></div></div>
+ <div class="elementor-widget elementor-widget-price-table" data-widget_type="price-table.default">
+  <div class="elementor-price-table">
+   <div class="elementor-price-table__header"><h3 class="elementor-price-table__heading">
+						Purple Papaya - Tier 1 EXOTIC						</h3>
+    <span class="elementor-price-table__subheading">Small batch available </span></div>
+   <div class="elementor-price-table__price"><span class="elementor-price-table__currency">&#036;</span>
+    <span class="elementor-price-table__integer-part">30</span>
+    <div class="elementor-price-table__after-price"><span class="elementor-price-table__fractional-part">00 </span></div>
+    <span class="elementor-price-table__period elementor-typo-excluded">Per Gram</span></div>
+   <ul class="elementor-price-table__features-list">
+    <li><div class="elementor-price-table__feature-inner"><i class="far fa-check-circle"></i><span>10g MOQ</span></div></li>
+    <li><div class="elementor-price-table__feature-inner"><i class="far fa-check-circle"></i><span>12/10 Quality</span></div></li></ul>
+   <div class="elementor-price-table__footer"><a class="elementor-price-table__button elementor-button" href="https://veritasthca.com/product/tier-1-exotic-purple-papaya/">Click Here</a></div></div>
+  <div class="elementor-price-table__ribbon"><div class="elementor-price-table__ribbon-inner">Popular</div></div></div>
+ <div class="elementor-widget elementor-widget-image" data-widget_type="image.default">
+  <figure class="wp-caption"><a href="https://veritasthca.com/product/tier-1-mazapan/"><img src="https://i0.wp.com/veritasthca.com/wp-content/uploads/2026/03/IMG_1220-1.png" alt="" /></a>
+  <figcaption class="widget-image-caption wp-caption-text">Mazapan - Tier 1 [Back in stock]</figcaption></figure></div>
+ <div class="elementor-widget elementor-widget-image" data-widget_type="image.default">
+  <img src="https://i0.wp.com/veritasthca.com/wp-content/uploads/2026/06/VERITAS-FLOWER-MENU.png" alt="Banner" /></div>
+</div>
+"""
+
+
+class WidgetLayoutTests(unittest.TestCase):
+    def setUp(self):
+        self.site = monitor.VeritasSite(CFG)
+
+    def test_widget_tiles_price_tables_and_captions_become_cards(self):
+        menu, cards, notes = self.site._parse_menu(WIDGET_PAGE)
+        self.assertEqual(menu, [])
+        self.assertEqual([c["title"] for c in cards], [
+            "AAA Indoor Exotic - Z Pie ( Micro Batch ) | Zips",
+            "Purple Papaya - Tier 1 EXOTIC",
+            "Mazapan - Tier 1 [Back in stock]"])  # the uncaptioned banner is not a card
+        self.assertEqual(cards[0]["texts"][1], "$100. Zips - 3 available")
+        self.assertEqual(cards[0]["href"],
+                         "https://veritasthca.com/product/aaa-indoor-exotic-micro-batch-z-pie/")
+        self.assertEqual(cards[1]["texts"][:3], ["Small batch available", "$30.00 Per Gram", "Popular"])
+        self.assertIn("10g MOQ", cards[1]["texts"])
+        self.assertTrue(all(c["section"] == "" for c in cards))
+
+    def test_exotic_zip_tile_alerts_and_ten_gram_rosin_box_does_not(self):
+        seed, _ = self.site.diff({}, snapshot(BASELINE))
+        _, cards, _ = self.site._parse_menu(WIDGET_PAGE)
+        zpie = product(13875, "AAA Indoor Exotic – Z Pie", cats=("flower",), price="$100.00",
+                       slug="aaa-indoor-exotic-micro-batch-z-pie")
+        papaya = product(14000, "Tier 1 Exotic – Purple Papaya", slug="tier-1-exotic-purple-papaya")
+        alerts = self.site.diff(seed, snapshot(BASELINE + [zpie, papaya], cards=cards))[1]
+        self.assertEqual([(a["kind"], a["title"]) for a in alerts],
+                         [("EXOTIC_OZ", "AAA Indoor Exotic – Z Pie")])
+        self.assertIn("update card", alerts[0]["details"])
+
+
 class MinPurchaseTests(unittest.TestCase):
     def setUp(self):
         self.site = monitor.VeritasSite(CFG)
