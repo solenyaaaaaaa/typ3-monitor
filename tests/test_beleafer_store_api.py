@@ -126,6 +126,26 @@ class BeleaferStoreApiTests(unittest.TestCase):
         self.assertIn("Store API", msg)
         self.assertIn("no products parsed", msg)
 
+    def test_non_json_api_answer_names_the_page(self):
+        class HtmlResp(Resp):
+            status_code = 200
+
+            def json(self):
+                raise ValueError("Expecting value: line 1 column 1 (char 0)")
+
+        def fake(session, url, ua, timeout, **kw):
+            if url.startswith(API):
+                return HtmlResp(text=CHALLENGE)
+            return Resp(text=CHALLENGE)
+
+        with patch.object(monitor, "http_get", side_effect=fake):
+            with self.assertRaises(RuntimeError) as ctx:
+                site().fetch(None, "ua", 5)
+        msg = str(ctx.exception)
+        self.assertIn("non-JSON", msg)
+        self.assertIn("One moment, please...", msg)
+        self.assertIn("no products parsed", msg)
+
     def test_without_api_config_uses_category_page_only(self):
         def fake(session, url, ua, timeout, **kw):
             if url.startswith(API):

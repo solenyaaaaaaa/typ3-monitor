@@ -1580,7 +1580,19 @@ class BeleaferIndoorSite:
                 if page > 1 and status in (400, 404):
                     break
                 raise
-            products = resp.json()
+            try:
+                products = resp.json()
+            except ValueError:
+                # Not JSON under a non-error status: on 2026-12-03 the runner
+                # got this from the API too, not just the category page. Name
+                # the page (a bot check's <title> says so) instead of a bare
+                # JSON decode error.
+                text = getattr(resp, "text", "") or ""
+                m = re.search(r"<title[^>]*>([^<]{0,80})", text, re.IGNORECASE)
+                raise RuntimeError(
+                    "Store API answered HTTP %s with non-JSON (%d bytes, title %r)"
+                    % (getattr(resp, "status_code", "?"), len(text),
+                       htmllib.unescape(m.group(1)).strip() if m else None))
             if not isinstance(products, list):
                 raise RuntimeError("Store API returned %s, not a product list"
                                    % type(products).__name__)
