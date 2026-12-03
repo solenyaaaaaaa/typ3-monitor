@@ -100,6 +100,8 @@
   "beleafer_indoor": {
     "enabled": true,
     "category_url": "https://beleafer.com/product-category/hemp-flower/indoor/",
+    "products_api_url": "https://beleafer.com/wp-json/wc/store/v1/products",
+    "api_category": "indoor",
     "allowed_types": [
       2
     ],

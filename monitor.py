@@ -1496,9 +1496,14 @@ class BeleaferIndoorSite:
         # The shop's host refuses plain `requests` every time, so open with a
         # browser fingerprint instead of a request it already scores as a bot.
         self.impersonate = bool(cfg.get("impersonate", False))
+        self.products_api_url = cfg.get("products_api_url")
+        self.api_category = cfg.get("api_category")
         self._session = None
         self._ua = None
         self._timeout = None
+        # url -> short_description HTML from this run's Store API read. Empty
+        # when the listing came from the HTML fallback.
+        self._summaries = {}
 
     def _slug_of(self, url):
         m = self.SLUG_RE.match(url)
@@ -1521,17 +1526,83 @@ class BeleaferIndoorSite:
         m = self.SUMMARY_BLOCK_RE.search(page_html)
         if not m:
             return set()
-        block = m.group(1)
+        return self._types_in_fragment(m.group(1))
+
+    def _types_in_fragment(self, fragment):
         text = re.sub(r"<(script|style)[^>]*>.*?</\1>", " ",
-                      block, flags=re.DOTALL | re.IGNORECASE)
+                      fragment, flags=re.DOTALL | re.IGNORECASE)
         text = re.sub(r"<[^>]+>", " ", text)
         text = htmllib.unescape(text)
         return set(int(t) for t in self.TYPE_RE.findall(text))
 
     def fetch(self, session, ua, timeout):
+        # Store API first, category page as fallback (2026-12-03). From
+        # 16:32 UTC that day the GitHub runner got the category page with no
+        # product links in it under every fingerprint (almost certainly
+        # SiteGround's "One moment, please..." bot check, the same host
+        # behaviour that took Hemp Barn dark 2026-11-19), while other networks
+        # got the full page. The public Store API carries the same products
+        # (category=indoor: the identical 33 URLs on 2026-12-03) and each
+        # product's short_description, which is what the page's
+        # product-summary block shows (same Type numbers on all 33). A
+        # failure of both paths raises, so health tracking still sees it.
         self._session = session
         self._ua = ua
         self._timeout = timeout
+        self._summaries = {}
+        if not (self.products_api_url and self.api_category):
+            return self._fetch_listing(session, ua, timeout)
+        try:
+            return self._fetch_store_api(session, ua, timeout)
+        except Exception as api_exc:
+            logging.info("%s: Store API failed (%s); trying category page",
+                         self.name, api_exc)
+            self._summaries = {}
+            try:
+                return self._fetch_listing(session, ua, timeout)
+            except Exception as page_exc:
+                # Name both, so last_error in state.json shows each path.
+                raise RuntimeError("Store API: %s; category page: %s"
+                                   % (api_exc, page_exc)) from page_exc
+
+    def _fetch_store_api(self, session, ua, timeout):
+        summaries = {}
+        for page in range(1, self.max_pages + 1):
+            url = "%s?category=%s&per_page=100&page=%d" % (
+                self.products_api_url, self.api_category, page)
+            try:
+                resp = http_get(session, url, ua, timeout, expect_json=True,
+                                impersonate=self.impersonate)
+            except requests.HTTPError as e:
+                status = e.response.status_code if e.response is not None else None
+                # WooCommerce answers 400 for a page past the end. Page 1
+                # failing is always an error (see the listing loop below).
+                if page > 1 and status in (400, 404):
+                    break
+                raise
+            products = resp.json()
+            if not isinstance(products, list):
+                raise RuntimeError("Store API returned %s, not a product list"
+                                   % type(products).__name__)
+            new = 0
+            for p in products:
+                link = p.get("permalink") or ""
+                if not self.PRODUCT_URL_RE.match('href="%s"' % link):
+                    continue
+                if link not in summaries:
+                    new += 1
+                summaries[link] = p.get("short_description") or ""
+            if len(products) < 100 or not new:
+                break
+            time.sleep(0.4)
+        if not summaries:
+            # Zero products is never a real catalog here (design invariant).
+            raise RuntimeError("Store API returned no products for category %s"
+                               % self.api_category)
+        self._summaries = summaries
+        return {"product_urls": sorted(summaries)}
+
+    def _fetch_listing(self, session, ua, timeout):
         urls = set()
         base = self.category_url.rstrip("/")
         for page in range(1, self.max_pages + 1):
@@ -1575,8 +1646,15 @@ class BeleaferIndoorSite:
 
     def _evaluate(self, url):
         slug = self._slug_of(url)
-        html_text = self._fetch_product_page(url)
-        types_found = self._types_in_summary(html_text)
+        summary = self._summaries.get(url)
+        if summary and summary.strip():
+            # This run's Store API read already holds the summary text.
+            types_found = self._types_in_fragment(summary)
+        else:
+            # HTML fallback, or an empty short description (the block theme
+            # then shows an excerpt of the long description): read the page.
+            html_text = self._fetch_product_page(url)
+            types_found = self._types_in_summary(html_text)
         if self.allowed_types is None:
             matching = sorted(types_found)
         else:
