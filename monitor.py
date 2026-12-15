@@ -2175,10 +2175,33 @@ class VeritasSite:
     # ---- fetch ----
 
     def fetch(self, session, ua, timeout):
-        resp = http_get(session, self.menu_url, ua, timeout,
-                        expect_pattern=self.PAGE_DOC_RE)
-        menu, cards, notes = self._parse_menu(resp.text)
-        if not (menu or cards or notes):
+        menu_error = None
+        try:
+            resp = http_get(session, self.menu_url, ua, timeout,
+                            expect_pattern=self.PAGE_DOC_RE)
+        except requests.HTTPError as exc:
+            # A 404 means the vendor took the menu page down, and only a 404:
+            # a 403/429 or challenge page still raises. On 2026-12-15 03:02 UTC
+            # the vendor unpublished the drop menu (page 9189; the REST API
+            # answers 401, so it still exists as a draft or private page) and
+            # blanked the home page, and this site was dark for 6 h (issue #18)
+            # although the Store API, the ground truth for what can be bought,
+            # answered normally. Poll the Store API alone until the page is
+            # back. The rules are unchanged: the 88 store products gave the
+            # same two qualifying offers and no alert without the menu. Only
+            # menu-only offers (m:/n:) are out of reach, and they do not exist
+            # while the page is gone. diff records menu_missing_since so the
+            # gap shows in state.json, and the zero-product check below keeps
+            # an empty catalog a failure.
+            status = getattr(getattr(exc, "response", None), "status_code", None)
+            if status != 404:
+                raise
+            logging.warning("[%s] drop menu %s is gone (404); polling the store API "
+                            "only", self.name, self.menu_url)
+            menu, cards, notes, menu_error = [], [], [], str(exc)
+        else:
+            menu, cards, notes = self._parse_menu(resp.text)
+        if menu_error is None and not (menu or cards or notes):
             # Nothing at all from the page means the markup or the URL changed;
             # raise so the health counter sees it instead of a quiet page.
             # Price-list lines alone are NOT required: on 2026-11-16 the vendor
@@ -2190,12 +2213,13 @@ class VeritasSite:
             raise RuntimeError("nothing parsed from %s (no price-list lines, update "
                                "cards or notes); menu markup may have changed"
                                % self.menu_url)
-        if not menu:
+        if not menu and menu_error is None:
             logging.info("[%s] no price-list lines on the menu page; using %d update "
                          "cards and %d notes", self.name, len(cards), len(notes))
         time.sleep(1.5)  # spacing for the rate limit; see _fetch_products
         products = self._fetch_products(session, ua, timeout)
-        snapshot = {"products": products, "menu": menu, "cards": cards, "notes": notes}
+        snapshot = {"products": products, "menu": menu, "cards": cards, "notes": notes,
+                    "menu_error": menu_error}
         self._fetch_variation_stock(session, ua, timeout, snapshot)
         return snapshot
 
@@ -2771,6 +2795,12 @@ class VeritasSite:
             "counts": {k: len(current.get(k, [])) for k in ("products", "menu", "cards", "notes")},
             "last_seen": now_iso,
         }
+        if current.get("menu_error"):
+            # The drop menu page 404s and only the store API was read (see
+            # fetch). Kept from the first run it went missing, so how long the
+            # site has run without its menu stays visible.
+            new_state["menu_missing_since"] = prev_state.get("menu_missing_since") or now_iso
+            new_state["menu_error"] = current["menu_error"][:300]
         return new_state, alerts
 
 

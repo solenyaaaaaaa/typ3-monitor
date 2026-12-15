@@ -414,6 +414,54 @@ class FetchFailureTests(unittest.TestCase):
         self.assertEqual(len(snap["products"]), 1)
         self.assertIs(get.call_args_list[0][1]["expect_pattern"], monitor.VeritasSite.PAGE_DOC_RE)
 
+    @staticmethod
+    def http_error(status):
+        exc = monitor.requests.HTTPError(
+            "%s Client Error: Not Found for url: %s" % (status, monitor.VeritasSite.MENU_URL))
+        exc.response = types.SimpleNamespace(status_code=status)
+        return exc
+
+    def test_menu_page_404_polls_the_store_api_alone(self):
+        # 2026-12-15 (issue #18): the vendor unpublished the drop menu page and
+        # the site was dark for 6 h while the Store API answered normally.
+        api = FakeResponse(data=[{"id": 13875, "name": "AAA Indoor Exotic - Z Pie Zips",
+                                  "categories": [{"slug": "flower"}], "is_in_stock": True}],
+                           headers={"X-WP-TotalPages": "1"})
+        with patch.object(monitor, "http_get",
+                          side_effect=[self.http_error(404), api]), \
+             patch.object(monitor.time, "sleep"):
+            snap = self.site.fetch(None, "ua", 1)
+        self.assertEqual((snap["menu"], snap["cards"], snap["notes"]), ([], [], []))
+        self.assertEqual(len(snap["products"]), 1)
+        self.assertIn("404", snap["menu_error"])
+
+        # Recovery must not re-alert on an offer already in `available`, and
+        # the gap is recorded and carried forward.
+        seed, _ = self.site.diff({}, snap)
+        self.assertIn("p:13875", seed["available"])
+        self.assertIn("menu_missing_since", seed)
+        state, alerts = self.site.diff(seed, snap)
+        self.assertEqual(alerts, [])
+        self.assertEqual(state["menu_missing_since"], seed["menu_missing_since"])
+        # Menu back: the marker goes.
+        back = dict(snap, menu_error=None)
+        self.assertNotIn("menu_missing_since", self.site.diff(state, back)[0])
+
+    def test_menu_page_404_with_empty_catalog_still_raises(self):
+        with patch.object(monitor, "http_get", side_effect=[
+                self.http_error(404), FakeResponse(data=[], headers={"X-WP-TotalPages": "1"})]), \
+             patch.object(monitor.time, "sleep"):
+            with self.assertRaises(RuntimeError):
+                self.site.fetch(None, "ua", 1)
+
+    def test_menu_page_block_still_raises(self):
+        # Only a 404 is "page gone". A 403/429 is a block and must stay a failure.
+        for status in (403, 429, 500):
+            with patch.object(monitor, "http_get", side_effect=[self.http_error(status)]), \
+                 patch.object(monitor.time, "sleep"):
+                with self.assertRaises(monitor.requests.HTTPError):
+                    self.site.fetch(None, "ua", 1)
+
     def test_empty_catalog_raises(self):
         responses = [FakeResponse(PAGE), FakeResponse(data=[], headers={"X-WP-TotalPages": "1"})]
         with patch.object(monitor, "http_get", side_effect=responses) as get, \
