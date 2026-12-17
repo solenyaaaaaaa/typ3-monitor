@@ -18,7 +18,7 @@
           "sold_out": true,
           "made_to_order": false,
           "first_seen": "2026-05-14T18:37:17.659043+00:00",
-          "last_seen": "2026-12-17T17:29:52.877365+00:00"
+          "last_seen": "2026-12-17T17:31:17.765137+00:00"
         },
         "truffle-monkey-rosin": {
           "handle": "truffle-monkey-rosin",
@@ -27,7 +27,7 @@
           "sold_out": true,
           "made_to_order": false,
           "first_seen": "2026-05-14T18:37:17.659043+00:00",
-          "last_seen": "2026-12-17T17:29:52.877365+00:00"
+          "last_seen": "2026-12-17T17:31:17.765137+00:00"
         },
         "bluezerry-live-resin": {
           "handle": "bluezerry-live-resin",
@@ -36,7 +36,7 @@
           "sold_out": true,
           "made_to_order": false,
           "first_seen": "2026-05-14T18:37:17.659043+00:00",
-          "last_seen": "2026-12-17T17:29:52.877365+00:00"
+          "last_seen": "2026-12-17T17:31:17.765137+00:00"
         },
         "marshmellow-og-live-resin": {
           "handle": "marshmellow-og-live-resin",
@@ -45,7 +45,7 @@
           "sold_out": true,
           "made_to_order": false,
           "first_seen": "2026-05-14T18:37:17.659043+00:00",
-          "last_seen": "2026-12-17T17:29:52.877365+00:00"
+          "last_seen": "2026-12-17T17:31:17.765137+00:00"
         },
         "june-plum-disposable": {
           "handle": "june-plum-disposable",
@@ -54,7 +54,7 @@
           "sold_out": true,
           "made_to_order": false,
           "first_seen": "2026-05-14T18:37:17.659043+00:00",
-          "last_seen": "2026-12-17T17:29:52.877365+00:00"
+          "last_seen": "2026-12-17T17:31:17.765137+00:00"
         },
         "bruntz-disposable": {
           "handle": "bruntz-disposable",
@@ -63,7 +63,7 @@
           "sold_out": true,
           "made_to_order": false,
           "first_seen": "2026-05-14T18:37:17.659043+00:00",
-          "last_seen": "2026-12-17T17:29:52.877365+00:00"
+          "last_seen": "2026-12-17T17:31:17.765137+00:00"
         },
         "tropruntz-510-cart": {
           "handle": "tropruntz-510-cart",
@@ -72,7 +72,7 @@
           "sold_out": true,
           "made_to_order": false,
           "first_seen": "2026-05-14T18:37:17.659043+00:00",
-          "last_seen": "2026-12-17T17:29:52.877365+00:00"
+          "last_seen": "2026-12-17T17:31:17.765137+00:00"
         },
         "permanent-marker-510-cart": {
           "handle": "permanent-marker-510-cart",
@@ -81,7 +81,7 @@
           "sold_out": true,
           "made_to_order": false,
           "first_seen": "2026-05-14T18:37:17.659043+00:00",
-          "last_seen": "2026-12-17T17:29:52.877365+00:00"
+          "last_seen": "2026-12-17T17:31:17.765137+00:00"
         },
         "bluezerry-honey": {
           "handle": "bluezerry-honey",
@@ -90,7 +90,7 @@
           "sold_out": true,
           "made_to_order": false,
           "first_seen": "2026-05-14T18:37:17.659043+00:00",
-          "last_seen": "2026-12-17T17:29:52.877365+00:00"
+          "last_seen": "2026-12-17T17:31:17.765137+00:00"
         },
         "marshmellow-og-tincture": {
           "handle": "marshmellow-og-tincture",
@@ -99,7 +99,7 @@
           "sold_out": true,
           "made_to_order": false,
           "first_seen": "2026-05-14T18:37:17.659043+00:00",
-          "last_seen": "2026-12-17T17:29:52.877365+00:00"
+          "last_seen": "2026-12-17T17:31:17.765137+00:00"
         },
         "june-plum-chocolate": {
           "handle": "june-plum-chocolate",
@@ -108,7 +108,7 @@
           "sold_out": true,
           "made_to_order": false,
           "first_seen": "2026-05-14T18:37:17.659043+00:00",
-          "last_seen": "2026-12-17T17:29:52.877365+00:00"
+          "last_seen": "2026-12-17T17:31:17.765137+00:00"
         },
         "bruntz-gummies": {
           "handle": "bruntz-gummies",
@@ -117,7 +117,7 @@
           "sold_out": true,
           "made_to_order": false,
           "first_seen": "2026-05-14T18:37:17.659043+00:00",
-          "last_seen": "2026-12-17T17:29:52.877365+00:00"
+          "last_seen": "2026-12-17T17:31:17.765137+00:00"
         },
         "tropruntz-gummies": {
           "handle": "tropruntz-gummies",
@@ -126,7 +126,7 @@
           "sold_out": true,
           "made_to_order": false,
           "first_seen": "2026-05-14T18:37:17.659043+00:00",
-          "last_seen": "2026-12-17T17:29:52.877365+00:00"
+          "last_seen": "2026-12-17T17:31:17.765137+00:00"
         },
         "truffle-monkey": {
           "handle": "truffle-monkey",
@@ -192,7 +192,7 @@
           "last_seen": "2026-12-17T17:29:52.877365+00:00"
         }
       },
-      "last_polled_at": "2026-12-17T17:29:50.918392+00:00"
+      "last_polled_at": "2026-12-17T17:30:50.511332+00:00"
     },
     "hempbarn_livingsoil": {
       "strains": [
@@ -301,8 +301,8 @@
         "Headband",
         "Sherb Star"
       ],
-      "last_seen": "2026-12-17T17:29:54.751870+00:00",
-      "last_polled_at": "2026-12-17T17:29:50.918392+00:00"
+      "last_seen": "2026-12-17T17:31:19.251663+00:00",
+      "last_polled_at": "2026-12-17T17:30:50.511332+00:00"
     },
     "caregiverpharms": {
       "products": {
@@ -577,7 +577,7 @@
           ]
         }
       },
-      "last_seen": "2026-12-17T17:29:56.457741+00:00",
+      "last_seen": "2026-12-17T17:31:20.973340+00:00",
       "new_listings": {
         "artisan-pre-rolls-5-pack": {
           "published_at": "2025-07-30T04:44:12-04:00",
@@ -679,7 +679,7 @@
         }
       },
       "new_listings_since": "2026-11-29T16:39:58.127345+00:00",
-      "last_polled_at": "2026-12-17T17:29:50.918392+00:00"
+      "last_polled_at": "2026-12-17T17:30:50.511332+00:00"
     },
     "hempbarn_organicsoil": {
       "strains": [
@@ -790,8 +790,8 @@
       "target_current": [
         "super-boof-indoor-hybrid-2"
       ],
-      "last_seen": "2026-12-17T17:29:56.529187+00:00",
-      "last_polled_at": "2026-12-17T17:29:50.918392+00:00"
+      "last_seen": "2026-12-17T17:31:21.026364+00:00",
+      "last_polled_at": "2026-12-17T17:30:50.511332+00:00"
     },
     "beleafer_indoor": {
       "v": 2,
@@ -2456,8 +2456,8 @@
           }
         }
       },
-      "last_seen": "2026-12-17T17:29:56.650797+00:00",
-      "last_polled_at": "2026-12-17T17:29:50.918392+00:00"
+      "last_seen": "2026-12-17T17:31:21.120265+00:00",
+      "last_polled_at": "2026-12-17T17:30:50.511332+00:00"
     },
     "veritas": {
       "v": 1,
@@ -2499,14 +2499,14 @@
       "last_polled_at": "2026-12-17T17:29:50.918392+00:00"
     }
   },
-  "last_run": "2026-12-17T17:30:05.263073+00:00",
+  "last_run": "2026-12-17T17:31:21.120367+00:00",
   "health": {
     "site_failures": {
       "caregiverpharms": {
         "count": 3,
         "first_failed_at": "2026-12-11T06:14:25.507405+00:00",
         "last_error": "401 Client Error: Unauthorized for url: https://caregiverpharms.com/products.json?limit=250",
-        "last_failed_at": "2026-12-17T17:29:56.333513+00:00",
+        "last_failed_at": "2026-12-17T17:31:20.846847+00:00",
         "issue": 15,
         "issue_opened_at": "2026-12-11T12:14:40.586160+00:00"
       },
@@ -2514,7 +2514,7 @@
         "count": 3,
         "first_failed_at": "2026-12-12T03:58:27.437101+00:00",
         "last_error": "Store API: Store API returned no product for https://www.thehempbarn.com/wp-json/wc/store/v1/products?slug=organicsoil; product page: 404 Client Error: Not Found for url: https://www.thehempbarn.com/product/organicsoil/",
-        "last_failed_at": "2026-12-17T17:29:56.239286+00:00",
+        "last_failed_at": "2026-12-17T17:31:20.770079+00:00",
         "issue": 17,
         "issue_opened_at": "2026-12-12T09:58:35.891679+00:00"
       }
@@ -2524,6 +2524,6 @@
       "caregiverpharms",
       "hempbarn_organicsoil"
     ],
-    "checked_at": "2026-12-17T17:30:05.263060+00:00"
+    "checked_at": "2026-12-17T17:31:21.120355+00:00"
   }
 }
