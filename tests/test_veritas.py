@@ -412,7 +412,9 @@ class FetchFailureTests(unittest.TestCase):
         self.assertEqual(snap["menu"], [])
         self.assertTrue(any("Ridgeline Rose" in n["title"] for n in snap["notes"]))
         self.assertEqual(len(snap["products"]), 1)
-        self.assertIs(get.call_args_list[0][1]["expect_pattern"], monitor.VeritasSite.PAGE_DOC_RE)
+        self.assertIs(get.call_args_list[0][1]["expect_pattern"], monitor.VeritasSite.MENU_PAGE_RE)
+        self.assertFalse(monitor.VeritasSite.MENU_PAGE_RE.search(
+            "<html><head><title>429 Too Many Requests</title></head></html>"))
 
     @staticmethod
     def http_error(status):
@@ -461,6 +463,65 @@ class FetchFailureTests(unittest.TestCase):
                  patch.object(monitor.time, "sleep"):
                 with self.assertRaises(monitor.requests.HTTPError):
                     self.site.fetch(None, "ua", 1)
+
+    # The live page body on 2026-12-18 (issue #21), cut down: theme chrome,
+    # WordPress's password form in place of the Elementor document, and the
+    # Elementor footer.
+    PROTECTED_PAGE = """
+<html><head><title>VERITAS Live Inventory | Decemeber 2026 - VERITAS</title></head>
+<body class="wp-singular page-template-default page page-id-9189">
+<nav class="main-menu"><a href="https://veritasthca.com/">Home</a></nav>
+<article class="single-page-article clr"><div class="entry clr" itemprop="text">
+<form action="https://veritasthca.com/wp-login.php?action=postpass" class="post-password-form" method="post"><input type="hidden" name="redirect_to" value="https://veritasthca.com/veritas-drop-menu/" /></p>
+<p>This content is password-protected. To view it, please enter the password below.</p>
+<p><label for="pwbox-9189">Password: <input name="post_password" id="pwbox-9189" type="password" spellcheck="false" required size="20" /></label> <input type="submit" name="Submit" value="Enter" /></p>
+</form></div></article>
+<div data-elementor-type="footer" data-elementor-id="3184" class="elementor elementor-3184 elementor-location-footer">
+ <div class="elementor-widget-container"><p>Wholesale only. Copyright VERITAS.</p></div></div>
+</body></html>
+"""
+
+    def test_password_protected_menu_polls_the_store_api_alone(self):
+        # 2026-12-18 (issue #21): the vendor put the drop menu behind a
+        # WordPress page password; every poll raised "nothing parsed" for 6 h
+        # while the Store API answered normally.
+        self.assertTrue(monitor.VeritasSite.MENU_PAGE_RE.search(self.PROTECTED_PAGE))
+        api = FakeResponse(data=[{"id": 13875, "name": "AAA Indoor Exotic - Z Pie Zips",
+                                  "categories": [{"slug": "flower"}], "is_in_stock": True}],
+                           headers={"X-WP-TotalPages": "1"})
+        with patch.object(monitor, "http_get",
+                          side_effect=[FakeResponse(self.PROTECTED_PAGE), api]), \
+             patch.object(monitor.time, "sleep"):
+            snap = self.site.fetch(None, "ua", 1)
+        self.assertEqual((snap["menu"], snap["cards"], snap["notes"]), ([], [], []))
+        self.assertEqual(len(snap["products"]), 1)
+        self.assertIn("password-protected", snap["menu_error"])
+
+        # Recovery must not re-alert on an offer already in `available`.
+        seed, _ = self.site.diff({}, snap)
+        self.assertIn("p:13875", seed["available"])
+        self.assertIn("menu_missing_since", seed)
+        state, alerts = self.site.diff(seed, snap)
+        self.assertEqual(alerts, [])
+
+    def test_password_protected_menu_with_empty_catalog_still_raises(self):
+        with patch.object(monitor, "http_get", side_effect=[
+                FakeResponse(self.PROTECTED_PAGE),
+                FakeResponse(data=[], headers={"X-WP-TotalPages": "1"})]), \
+             patch.object(monitor.time, "sleep"):
+            with self.assertRaises(RuntimeError):
+                self.site.fetch(None, "ua", 1)
+
+    def test_page_without_password_form_that_parses_to_nothing_still_raises(self):
+        # A page that merely mentions a password, or a redesign the parser
+        # cannot read, is not "menu protected": it must still raise.
+        page = ('<html><body><div data-elementor-type="wp-page" data-elementor-id="9189">'
+                '<p class="x">Ask us for the password-protected wholesale list.</p></div>'
+                '<div data-elementor-type="footer"></div></body></html>')
+        with patch.object(monitor, "http_get", side_effect=[FakeResponse(page)]), \
+             patch.object(monitor.time, "sleep"):
+            with self.assertRaises(RuntimeError):
+                self.site.fetch(None, "ua", 1)
 
     def test_empty_catalog_raises(self):
         responses = [FakeResponse(PAGE), FakeResponse(data=[], headers={"X-WP-TotalPages": "1"})]

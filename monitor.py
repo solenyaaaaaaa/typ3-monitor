@@ -2016,6 +2016,15 @@ class VeritasSite:
     # price-list item class until 2026-11-16, when the vendor removed every
     # price-list line (see fetch).
     PAGE_DOC_RE = re.compile(r'data-elementor-type="wp-page"')
+    # WordPress's password form, which replaces the page body when the vendor
+    # password-protects the drop menu (first seen 2026-12-18, see fetch). Only
+    # the vendor's own WordPress page renders it; a 429 or challenge page does
+    # not, so it is also accepted by the fetch's expect pattern and a
+    # protected page costs no impersonated retries.
+    PASSWORD_FORM_RE = re.compile(
+        r'<form\b[^>]*\bclass="post-password-form"[^>]*>.*?name="post_password"',
+        re.DOTALL | re.IGNORECASE)
+    MENU_PAGE_RE = re.compile(r'data-elementor-type="wp-page"|class="post-password-form"')
     LI_RE = re.compile(r"<li\b([^>]*)>(.*?)</li>", re.DOTALL | re.IGNORECASE)
     TITLE_RE = re.compile(r'elementor-price-list-title"[^>]*>(.*?)</span>', re.DOTALL)
     PRICE_RE = re.compile(r'elementor-price-list-price"[^>]*>(.*?)</span>', re.DOTALL)
@@ -2178,7 +2187,7 @@ class VeritasSite:
         menu_error = None
         try:
             resp = http_get(session, self.menu_url, ua, timeout,
-                            expect_pattern=self.PAGE_DOC_RE)
+                            expect_pattern=self.MENU_PAGE_RE)
         except requests.HTTPError as exc:
             # A 404 means the vendor took the menu page down, and only a 404:
             # a 403/429 or challenge page still raises. On 2026-12-15 03:02 UTC
@@ -2200,7 +2209,29 @@ class VeritasSite:
                             "only", self.name, self.menu_url)
             menu, cards, notes, menu_error = [], [], [], str(exc)
         else:
-            menu, cards, notes = self._parse_menu(resp.text)
+            if (not self.PAGE_DOC_RE.search(resp.text)
+                    and self.PASSWORD_FORM_RE.search(resp.text)):
+                # The vendor password-protected the menu: the page answers 200
+                # but its body is only WordPress's "This content is password-
+                # protected" form. On 2026-12-18 21:54 UTC the vendor
+                # republished the drop menu (page 9189, "VERITAS Live Inventory
+                # | December 2026") behind a password; the REST API lists it
+                # with content.protected = true and there is no public copy.
+                # Every poll then raised "nothing parsed" and the site was dark
+                # 6 h (issue #21) while the Store API answered normally. Same
+                # handling as the 404 above: the menu is out of public reach,
+                # so poll the Store API alone. Never try to get past the
+                # password. Recognised only by the form itself on a page that
+                # lacks the Elementor document, so a redesign that parses to
+                # nothing still raises below.
+                logging.warning("[%s] drop menu %s is password-protected; polling the "
+                                "store API only", self.name, self.menu_url)
+                menu, cards, notes = [], [], []
+                menu_error = ("drop menu page is password-protected (HTTP %s, WordPress "
+                              "post-password form) at %s"
+                              % (getattr(resp, "status_code", 200), self.menu_url))
+            else:
+                menu, cards, notes = self._parse_menu(resp.text)
         if menu_error is None and not (menu or cards or notes):
             # Nothing at all from the page means the markup or the URL changed;
             # raise so the health counter sees it instead of a quiet page.
@@ -2796,8 +2827,8 @@ class VeritasSite:
             "last_seen": now_iso,
         }
         if current.get("menu_error"):
-            # The drop menu page 404s and only the store API was read (see
-            # fetch). Kept from the first run it went missing, so how long the
+            # The drop menu page 404s or is password-protected and only the
+            # store API was read (see fetch). Kept from the first run it went missing, so how long the
             # site has run without its menu stays visible.
             new_state["menu_missing_since"] = prev_state.get("menu_missing_since") or now_iso
             new_state["menu_error"] = current["menu_error"][:300]
